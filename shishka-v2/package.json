@@ -1,0 +1,11 @@
+{
+  "name": "shishka-v2",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.cjs",
+    "test": "node test/logic-test.mjs && node test/e2e-p1.mjs",
+    "test:unit": "node test/logic-test.mjs",
+    "test:e2e": "node test/e2e-p1.mjs"
+  }
+}
