@@ -1,0 +1,56 @@
+name: Tests and security
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unit-and-p1-e2e:
+    name: Unit and P1 E2E tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Install Chrome
+        uses: browser-actions/setup-chrome@v2.2.0
+        id: chrome
+        with:
+          chrome-version: stable
+          install-dependencies: true
+
+      - name: Run unit and P1 E2E tests
+        working-directory: shishka-v2
+        run: npm test
+        env:
+          CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
+
+  secret-scan:
+    name: Scan all Git history for secrets
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout full Git history
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Scan all reachable commits and branches with Gitleaks
+        uses: docker://ghcr.io/gitleaks/gitleaks:v8.30.1
+        env:
+          # The Docker action runs under a different UID than the host runner.
+          # Tell Git that the mounted workspace is trusted inside the container.
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: safe.directory
+          GIT_CONFIG_VALUE_0: /github/workspace
+        with:
+          args: git --redact --verbose --log-opts=--all .

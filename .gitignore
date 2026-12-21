@@ -1,0 +1,36 @@
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+credentials.json
+secrets.json
+
+# Dependencies and local caches
+**/node_modules/
+.cache/
+
+# User audio: do not commit personal music files
+*.mp3
+*.m4a
+*.wav
+*.flac
+*.aac
+*.ogg
+*.oga
+*.opus
+*.webm
+
+# Logs and test artifacts
+*.log
+coverage/
+test-results/
+playwright-report/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+desktop.ini

@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = process.env.E2E_PORT || '8149';
-const BASE = `http://localhost:${PORT}/v2/`;
+const BASE = process.env.E2E_BASE_URL || `http://localhost:${PORT}/v2/`;
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
 let passed = 0, failed = 0;
@@ -30,6 +30,12 @@ function check(name, cond) {
 function chromePath() {
   const candidates = [
     process.env.CHROME_PATH,
+    '/usr/bin/google-chrome',
+    '/usr/bin/google-chrome-stable',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+    '/snap/bin/chromium',
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
     'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
     'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
     process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Google\\Chrome\\Application\\chrome.exe'),
@@ -41,21 +47,36 @@ async function launchChrome() {
   const exe = chromePath();
   if (!exe) throw new Error('Chrome не найден. Установите Chrome/Edge или укажите CHROME_PATH.');
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'shishka-e2e-'));
-  const child = spawn(exe, [
+  const chromeArgs = [
     '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
     '--autoplay-policy=no-user-gesture-required',
     '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank',
-  ], { stdio: ['ignore', 'ignore', 'pipe'] });
+  ];
+  // Chromium running as root or in CI may not be able to create its own sandbox.
+  if (process.platform === 'linux' &&
+      (process.env.CI === 'true' || (typeof process.getuid === 'function' && process.getuid() === 0))) {
+    chromeArgs.unshift('--no-sandbox', '--disable-dev-shm-usage');
+  }
+  const child = spawn(exe, chromeArgs, { stdio: ['ignore', 'pipe', 'pipe'] });
 
   const port = await new Promise((resolve, reject) => {
     let buf = '';
-    const timer = setTimeout(() => reject(new Error('Chrome не опубликовал DevTools-порт')), 20000);
-    child.stderr.on('data', (d) => {
+    const timer = setTimeout(() => reject(new Error(`Chrome не опубликовал DevTools-порт. Вывод: ${buf.slice(-2500)}`)), 20000);
+    const onOutput = (d) => {
       buf += d.toString();
       const m = buf.match(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)\//);
       if (m) { clearTimeout(timer); resolve(m[1]); }
+    };
+    child.stdout.on('data', onOutput);
+    child.stderr.on('data', onOutput);
+    child.on('error', (e) => {
+      clearTimeout(timer);
+      reject(new Error(`Не удалось запустить Chrome: ${e.message}`));
     });
-    child.on('exit', () => { clearTimeout(timer); reject(new Error('Chrome завершился раньше запуска')); });
+    child.on('exit', (code, signal) => {
+      clearTimeout(timer);
+      reject(new Error(`Chrome завершился до публикации DevTools-порта (code=${code}, signal=${signal}). Вывод: ${buf.slice(-2500)}`));
+    });
   });
 
   // Ждём page-цель
@@ -70,6 +91,35 @@ async function launchChrome() {
   }
   if (!pageWs) throw new Error('Не найдена page-цель Chrome');
   return { child, pageWs, profile };
+}
+
+// Создаём короткий PCM WAV, чтобы E2E проверял реальный импорт через file input.
+function createWavFixture() {
+  const filePath = path.join(os.tmpdir(), `shishka-p1-fixture-${process.pid}.wav`);
+  const sampleRate = 22050;
+  const seconds = 1.5;
+  const samples = Math.floor(sampleRate * seconds);
+  const dataBytes = samples * 2;
+  const buffer = Buffer.alloc(44 + dataBytes);
+  buffer.write('RIFF', 0);
+  buffer.writeUInt32LE(36 + dataBytes, 4);
+  buffer.write('WAVE', 8);
+  buffer.write('fmt ', 12);
+  buffer.writeUInt32LE(16, 16);
+  buffer.writeUInt16LE(1, 20);
+  buffer.writeUInt16LE(1, 22);
+  buffer.writeUInt32LE(sampleRate, 24);
+  buffer.writeUInt32LE(sampleRate * 2, 28);
+  buffer.writeUInt16LE(2, 32);
+  buffer.writeUInt16LE(16, 34);
+  buffer.write('data', 36);
+  buffer.writeUInt32LE(dataBytes, 40);
+  for (let i = 0; i < samples; i++) {
+    const value = Math.sin(2 * Math.PI * 440 * i / sampleRate) * 5000;
+    buffer.writeInt16LE(Math.round(value), 44 + i * 2);
+  }
+  fs.writeFileSync(filePath, buffer);
+  return filePath;
 }
 
 // ── Минимальный CDP-клиент ───────────────────────────────────────────────
@@ -101,6 +151,7 @@ function connectCDP(wsUrl) {
 }
 
 async function main() {
+  const fixturePath = createWavFixture();
   const app = spawn(process.execPath, ['server.cjs'], {
     cwd: ROOT, env: { ...process.env, PORT }, stdio: 'ignore',
   });
@@ -142,6 +193,24 @@ async function main() {
     await cdp.send('Page.navigate', { url: BASE });
     await waitFor(`document.querySelector('.hero h2') && document.querySelector('.hero h2').textContent.includes('Музыка под настроение')`, 30000, 'welcome');
     check('приветственный экран виден', await evalJS(`!!document.querySelector('.hero h2')`));
+
+    console.log('\\n[P1] Импорт локального аудиофайла');
+    await cdp.send('DOM.enable');
+    const doc = await cdp.send('DOM.getDocument', { depth: -1 });
+    const inputNode = await cdp.send('DOM.querySelector', { nodeId: doc.root.nodeId, selector: '#file-input' });
+    if (!inputNode.nodeId) throw new Error('Не найден file input для импорта');
+    await cdp.send('DOM.setFileInputFiles', { files: [fixturePath], nodeId: inputNode.nodeId });
+    await evalJS(`document.querySelector('#file-input').dispatchEvent(new Event('change', { bubbles: true }))`);
+    await waitFor(`document.querySelectorAll('.track-row').length === 1`, 30000, 'imported local audio');
+    check('локальный WAV появился в библиотеке', (await text('.track-row .track-title')).includes('shishka-p1-fixture'));
+    check('импортированной композиции назначен автотег', await count('.track-row .mini-tag') >= 1);
+
+    // Убираем данные временного импорта перед отдельным детерминированным тестом подборки.
+    await evalJS(`localStorage.removeItem('shishka.v1'); localStorage.removeItem('shishka.v2'); true`);
+    await cdp.send('Page.reload', { ignoreCache: true });
+    await waitFor(`document.querySelector('.hero h2') && document.querySelector('.hero h2').textContent.includes('Музыка под настроение')`, 30000, 'welcome after fixture cleanup');
+    check('временная библиотека очищена перед тестом подборки', true);
+
     check('кнопка демо нажата', await clickText('Демо-библиотека') === 'OK');
     await waitFor(`document.body.textContent.includes('Какое настроение у тебя сейчас?')`, 90000, 'mood screen');
     check('демо-библиотека создана, экран настроения открыт', true);
@@ -179,6 +248,11 @@ async function main() {
     check('детали: теги отображаются', await count('#pl-tags .mini-tag') >= 1);
 
     console.log('\n[P1] Редактирование тегов без потери истории');
+    // Дождаться записи запуска и остановить воспроизведение,
+    // чтобы удержание не изменялось во время проверки ручных тегов.
+    await waitFor(`document.querySelector('#pl-stats')?.textContent.includes('Запусков: 1')`, 10000, 'play count recorded');
+    await click('#pl-play'); // пауза фиксирует историю на время проверки
+    await sleep(200);
     const statsBefore = await text('#pl-stats');
     await click('#pl-edit-tags');
     check('режим редактирования открыт', await visible('#pl-edit-panel'));
@@ -230,14 +304,15 @@ async function main() {
     await click('.theme-card[data-id="dark"]');
     await sleep(300);
     check('тема Тёмная применена', await evalJS(`document.documentElement.dataset.theme`) === 'dark');
+    check('тема записана в локальные настройки', await evalJS(`JSON.parse(localStorage.getItem('shishka.v2')).theme`) === 'dark');
     await cdp.send('Page.reload', { ignoreCache: true });
-    await waitFor(`!!document.querySelector('#settings-btn')`, 30000, 'reload');
+    await waitFor(`document.documentElement.dataset.theme === 'dark' && document.querySelector('#view').children.length > 0`, 30000, 'theme restored after reload');
     check('тема сохранилась после перезагрузки', await evalJS(`document.documentElement.dataset.theme`) === 'dark');
     check('библиотека сохранилась после перезагрузки (10 треков)',
       await evalJS(`JSON.parse(localStorage.getItem('shishka.v1')).order.length`) === 10);
 
-    console.log('\n[Безопасность] XSS во поле поиска');
-    await click('.tab[data-tab="library"]');
+    console.log('\\n[Безопасность] XSS во поле поиска');
+    check('переход в библиотеку после перезагрузки', await click('.tab[data-tab="library"]') === 'OK');
     await waitFor(`!!document.querySelector('#lib-search')`, 10000, 'search');
     await setInput('#lib-search', '<script>alert(1)</script>');
     await sleep(400);
@@ -250,6 +325,13 @@ async function main() {
     check('вставка <img onerror> не исполнилась',
       await evalJS(`!document.querySelector('#view').innerHTML.includes('<img src=x')`));
 
+    await setInput('#lib-search', '\"><script>alert(1)</script>');
+    await sleep(400);
+    check('ввод с кавычками и script не исполнился',
+      cdp.events.filter(e => e.method === 'Page.javascriptDialogOpening').length === 0);
+    check('кавычки и script не попали в DOM как исполняемая разметка',
+      await evalJS(`!document.querySelector('#view').innerHTML.includes('<script>alert(1)')`));
+
     const exceptions = cdp.events.filter(e => e.method === 'Runtime.exceptionThrown');
     check('нет необработанных ошибок страницы', exceptions.length === 0);
     if (exceptions.length) console.error(JSON.stringify(exceptions, null, 2).slice(0, 2000));
@@ -261,6 +343,7 @@ async function main() {
       try { fs.rmSync(chrome.profile, { recursive: true, force: true }); } catch { /* — */ }
     }
     app.kill();
+    try { fs.rmSync(fixturePath, { force: true }); } catch { /* временный WAV */ }
   }
 
   console.log(`\nИтог e2e P1: ${passed} ok, ${failed} failed`);
