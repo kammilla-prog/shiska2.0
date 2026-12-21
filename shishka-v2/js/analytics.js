@@ -2,7 +2,9 @@
 // <script data-goatcounter="https://YOUR-CODE.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 // Without a configured counter, tracking is a no-op and the app makes no analytics requests.
 
-const goatScript = document.querySelector('script[data-goatcounter]');
+const goatScript = typeof document !== 'undefined'
+  ? document.querySelector('script[data-goatcounter]')
+  : null;
 const ready = goatScript ? new Promise((resolve) => {
   if (window.goatcounter && typeof window.goatcounter.count === 'function') resolve();
   else goatScript.addEventListener('load', resolve, { once: true });
