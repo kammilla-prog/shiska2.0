@@ -1,0 +1,36 @@
+# Environment files and secrets
+.env
+.env.*
+!.env.example
+
+# Node.js dependencies and generated output
+node_modules/
+**/node_modules/
+dist/
+coverage/
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Browser automation output
+test-results/
+playwright-report/
+*.crdownload
+
+# Local editor and operating-system files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Personal audio files: do not commit a user's music collection
+*.mp3
+*.m4a
+*.wav
+*.ogg
+*.oga
+*.aac
+*.flac
+*.opus
+*.webm
