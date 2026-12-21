@@ -22,7 +22,8 @@
 | 21.12.2026 | `test: cover P1 import acceptance with ten local audio files` | Уточнена проверка критерия импорта 10 аудиофайлов. |
 | 21.12.2026 | `test: import ten local audio fixtures throughout the P1 scenario` | P1 проходит на 10 временных WAV, импортированных через файловый input, а не на демо-библиотеке. |
 | 21.12.2026 | `docs: finalize P1, security and verification evidence` | README, SECURITY.md и VERIFICATION.md синхронизированы с успешным CI: 117 unit, 42 E2E и Gitleaks без утечек. |
-| 21.12.2026 | `docs: record latest successful CI results` | Записан последний успешный прогон: 117 unit, 42 E2E; Gitleaks просканировал 24 коммита и не нашёл утечек. |
+| 21.12.2026 | `docs: record latest successful CI results` | Записан последний успешный прогон: 117 unit, 42 E2E; Gitleaks просканировал 25 коммитов и не нашёл утечек. |
+| 21.12.2026 | `Merge final P1, security and verification preparation` | Финальные документы и доказательства P1 объединены в основную ветку; последняя проверка CI — 117 unit, 42 E2E и Gitleaks без утечек. |
 
 ## Что важно про историю
 
