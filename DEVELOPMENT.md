@@ -10,7 +10,9 @@
 | 21.12.2026 | `Очистка репозитория и настройка публикации Шишки` | Удалены дубли корневой версии, оставлена рабочая папка, добавлен `netlify.toml`. |
 | 21.12.2026 | `test: make P1 browser checks cross-platform and add third XSS case` | Добавлен поиск Chrome/Chromium для Windows, macOS и Linux; E2E проверяет три вредных строки в поиске. |
 | 21.12.2026 | `docs: align README, SPEC and verification notes with current implementation` | Обновлены инструкции, P1, статус автотегов и отчёт тестирования. |
-| 21.12.2026 | `security: add security self-review, gitignore and development history` | Добавлены самопроверка безопасности, исключения локальных секретов и этот журнал. |
+| 21.12.2026 | `security: add security self-review, gitignore and development history` | Добавлены самопроверка безопасности, исключения локальных секретов и журнал разработки. |
+| 21.12.2026 | `docs: record exact audit scope and follow-on commit history` | Уточнены границы проверки истории Git и список фактически сделанных изменений. |
+| 21.12.2026 | `test: include local audio-file import in the P1 browser scenario` | E2E-сценарий расширен проверкой импорта временного WAV-файла через настоящий файловый input.
 
 ## Что важно про историю
 
