@@ -4,7 +4,7 @@
 // расположение). Браузер управляется через DevTools Protocol (CDP) на
 // встроенном WebSocket Node 22+; npm-пакеты не нужны.
 //
-// Сценарий P1 (SPEC.md): демо-библиотека → выбор настроения → подборка
+// Сценарий P1 (SPEC.md): импорт локальных аудиофайлов → выбор настроения → подборка
 // → сортировка → воспроизведение → раскрытый плеер с деталями →
 // редактирование тегов → библиотека (клик для игры, поиск, фильтр,
 // группировка) → темы → перезагрузка с сохранением → XSS-проверка поиска.
@@ -94,8 +94,8 @@ async function launchChrome() {
 }
 
 // Создаём короткий PCM WAV, чтобы E2E проверял реальный импорт через file input.
-function createWavFixture() {
-  const filePath = path.join(os.tmpdir(), `shishka-p1-fixture-${process.pid}.wav`);
+function createWavFixture(name) {
+  const filePath = path.join(os.tmpdir(), `shishka-p1-${name}-${process.pid}.wav`);
   const sampleRate = 22050;
   const seconds = 1.5;
   const samples = Math.floor(sampleRate * seconds);
@@ -151,7 +151,19 @@ function connectCDP(wsUrl) {
 }
 
 async function main() {
-  const fixturePath = createWavFixture();
+  const fixtureNames = [
+    'techno-dance-edm-beat-01',
+    'techno-dance-edm-beat-02',
+    'techno-dance-edm-beat-03',
+    'techno-dance-edm-beat-04',
+    'techno-dance-edm-beat-05',
+    'ambient-piano-calm-sleep-01',
+    'ambient-piano-calm-sleep-02',
+    'ambient-piano-calm-sleep-03',
+    'ambient-piano-calm-sleep-04',
+    'ambient-piano-calm-sleep-05',
+  ];
+  const fixturePaths = fixtureNames.map(createWavFixture);
   const app = spawn(process.execPath, ['server.cjs'], {
     cwd: ROOT, env: { ...process.env, PORT }, stdio: 'ignore',
   });
@@ -189,35 +201,48 @@ async function main() {
     const setInput = (selector, value) => evalJS(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return 'NO_ELEMENT'; el.value = ${JSON.stringify(value)}; el.dispatchEvent(new Event('input', { bubbles: true })); return 'OK'; })()`);
     const visible = (selector) => evalJS(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); return !!el && !el.hidden; })()`);
 
-    console.log('\n[P1] Открытие приложения и демо-библиотека');
+    console.log('\n[P1] Открытие приложения');
     await cdp.send('Page.navigate', { url: BASE });
     await waitFor(`document.querySelector('.hero h2') && document.querySelector('.hero h2').textContent.includes('Музыка под настроение')`, 30000, 'welcome');
     check('приветственный экран виден', await evalJS(`!!document.querySelector('.hero h2')`));
 
-    console.log('\\n[P1] Импорт локального аудиофайла');
+    console.log('\\n[P1] Импорт локальной музыкальной коллекции');
     await cdp.send('DOM.enable');
     const doc = await cdp.send('DOM.getDocument', { depth: -1 });
     const inputNode = await cdp.send('DOM.querySelector', { nodeId: doc.root.nodeId, selector: '#file-input' });
     if (!inputNode.nodeId) throw new Error('Не найден file input для импорта');
-    await cdp.send('DOM.setFileInputFiles', { files: [fixturePath], nodeId: inputNode.nodeId });
+    await cdp.send('DOM.setFileInputFiles', { files: fixturePaths, nodeId: inputNode.nodeId });
     await evalJS(`document.querySelector('#file-input').dispatchEvent(new Event('change', { bubbles: true }))`);
-    await waitFor(`document.querySelectorAll('.track-row').length === 1`, 30000, 'imported local audio');
-    check('локальный WAV появился в библиотеке', (await text('.track-row .track-title')).includes('shishka-p1-fixture'));
-    check('импортированной композиции назначен автотег', await count('.track-row .mini-tag') >= 1);
+    await waitFor(`document.querySelectorAll('.track-row').length === 10`, 30000, 'ten imported local audio files');
+    check('10 локальных WAV появились в библиотеке', await count('.track-row') === 10);
+    check('импортированные файлы получили автоматические теги', await evalJS(`[...document.querySelectorAll('.track-row')].every(row => row.querySelector('.mini-tag'))`));
 
-    // Убираем данные временного импорта перед отдельным детерминированным тестом подборки.
-    await evalJS(`localStorage.removeItem('shishka.v1'); localStorage.removeItem('shishka.v2'); true`);
-    await cdp.send('Page.reload', { ignoreCache: true });
-    await waitFor(`document.querySelector('.hero h2') && document.querySelector('.hero h2').textContent.includes('Музыка под настроение')`, 30000, 'welcome after fixture cleanup');
-    check('временная библиотека очищена перед тестом подборки', true);
+    // Для подбора используем теги, назначенные именно импортированным файлам.
+    const importedTracksJson = await evalJS(`JSON.stringify((() => {
+      const data = JSON.parse(localStorage.getItem('shishka.v1'));
+      return data.order.map(id => {
+        const track = data.tracks[id];
+        return { title: track.title, tags: (track.autoTags || []).map(tag => tag.id) };
+      });
+    })())`);
+    const importedTracks = JSON.parse(importedTracksJson);
+    const currentMood = importedTracks[0]?.tags?.[0];
+    const desiredMood = importedTracks.slice(1).flatMap(track => track.tags).find(id => id !== currentMood) || null;
+    if (!currentMood) throw new Error('У импортированной композиции нет автотега для P1');
+    check('автотег импортированной музыки доступен для выбора', true);
 
-    check('кнопка демо нажата', await clickText('Демо-библиотека') === 'OK');
-    await waitFor(`document.body.textContent.includes('Какое настроение у тебя сейчас?')`, 90000, 'mood screen');
-    check('демо-библиотека создана, экран настроения открыт', true);
-
-    console.log('\n[P1] Выбор настроения и подборка');
-    check('настройка «Боевое» выбрана', await click('[data-action="pick-current"][data-id="energetic"]') === 'OK');
-    check('желаемое «Нейтральное» выбрано', await click('[data-action="pick-desired"][data-id="calm"]') === 'OK');
+    // После импорта пользователь сам переходит из библиотеки в раздел подбора.
+    check('переход из библиотеки к подбору', await click('.tab[data-tab="mood"]') === 'OK');
+    await waitFor(`document.body.textContent.includes('Какое настроение у тебя сейчас?')`, 15000, 'mood screen after import');
+    console.log('\\n[P1] Выбор настроения и подборка');
+    check('текущее настроение выбрано по автотегу импортированной композиции',
+      await click(`[data-action="pick-current"][data-id="${currentMood}"]`) === 'OK');
+    if (desiredMood) {
+      check('желаемое настроение выбрано по тегу второй композиции',
+        await click(`[data-action="pick-desired"][data-id="${desiredMood}"]`) === 'OK');
+    } else {
+      check('желаемое настроение можно пропустить', true);
+    }
     check('подборка запрошена', await click('[data-action="build-playlist"]') === 'OK');
     await waitFor(`[...document.querySelectorAll('h2')].some(h => h.textContent === 'Подборка')`, 15000, 'playlist');
     const playlistRows = await count('.track-row');
@@ -273,20 +298,20 @@ async function main() {
     console.log('\n[P1] Библиотека: список, клик для игры, поиск');
     await click('.tab[data-tab="library"]');
     await waitFor(`document.querySelectorAll('.track-row').length === 10`, 15000, 'library rows');
-    check('в библиотеке 10 демо-треков', await count('.track-row') === 10);
+    check('в библиотеке 10 импортированных композиций', await count('.track-row') === 10);
     const firstTitle = await text('.track-row .track-title');
     await click('.track-row');
     await sleep(500);
     check('клик по строке играет трек', await text('#mp-title') === firstTitle);
-    await setInput('#lib-search', 'Neon');
+    await setInput('#lib-search', 'techno-dance-edm-beat-01');
     await sleep(300);
     check('поиск фильтрует список', await count('.track-row') === 1);
     await setInput('#lib-search', '');
     await sleep(300);
-    check('очистка поиска возвращает все треки', await count('.track-row') === 10);
+    check('очистка поиска возвращает все 10 треков', await count('.track-row') === 10);
 
     console.log('\n[P1] Фильтр и группировка по тегам');
-    await click('[data-action="filter-tag"][data-id="background"]');
+    await click(`[data-action="filter-tag"][data-id="${currentMood}"]`);
     await sleep(300);
     check('фильтр по тегу сужает список и показывает счётчик', (await text('.section-head .count')).includes('из 10'));
     await click('[data-action="filter-tag"][data-id=""]');
@@ -343,7 +368,9 @@ async function main() {
       try { fs.rmSync(chrome.profile, { recursive: true, force: true }); } catch { /* — */ }
     }
     app.kill();
-    try { fs.rmSync(fixturePath, { force: true }); } catch { /* временный WAV */ }
+    for (const fixturePath of fixturePaths) {
+      try { fs.rmSync(fixturePath, { force: true }); } catch { /* временные WAV */ }
+    }
   }
 
   console.log(`\nИтог e2e P1: ${passed} ok, ${failed} failed`);
