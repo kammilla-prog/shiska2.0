@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = process.env.E2E_PORT || '8149';
-const BASE = `http://localhost:${PORT}/v2/`;
+const BASE = process.env.E2E_BASE_URL || `http://localhost:${PORT}/v2/`;
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
 let passed = 0, failed = 0;
@@ -30,6 +30,12 @@ function check(name, cond) {
 function chromePath() {
   const candidates = [
     process.env.CHROME_PATH,
+    '/usr/bin/google-chrome',
+    '/usr/bin/google-chrome-stable',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+    '/snap/bin/chromium',
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
     'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
     'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
     process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Google\\Chrome\\Application\\chrome.exe'),
@@ -41,11 +47,15 @@ async function launchChrome() {
   const exe = chromePath();
   if (!exe) throw new Error('Chrome не найден. Установите Chrome/Edge или укажите CHROME_PATH.');
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'shishka-e2e-'));
-  const child = spawn(exe, [
+  const chromeArgs = [
     '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
     '--autoplay-policy=no-user-gesture-required',
     '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank',
-  ], { stdio: ['ignore', 'ignore', 'pipe'] });
+  ];
+  if (process.platform === 'linux' && typeof process.getuid === 'function' && process.getuid() === 0) {
+    chromeArgs.unshift('--no-sandbox', '--disable-dev-shm-usage');
+  }
+  const child = spawn(exe, chromeArgs, { stdio: ['ignore', 'ignore', 'pipe'] });
 
   const port = await new Promise((resolve, reject) => {
     let buf = '';
@@ -249,6 +259,13 @@ async function main() {
     await sleep(400);
     check('вставка <img onerror> не исполнилась',
       await evalJS(`!document.querySelector('#view').innerHTML.includes('<img src=x')`));
+
+    await setInput('#lib-search', '\"><script>alert(1)</script>');
+    await sleep(400);
+    check('ввод с кавычками и script не исполнился',
+      cdp.events.filter(e => e.method === 'Page.javascriptDialogOpening').length === 0);
+    check('кавычки и script не попали в DOM как исполняемая разметка',
+      await evalJS(`!document.querySelector('#view').innerHTML.includes('<script>alert(1)')`));
 
     const exceptions = cdp.events.filter(e => e.method === 'Runtime.exceptionThrown');
     check('нет необработанных ошибок страницы', exceptions.length === 0);
