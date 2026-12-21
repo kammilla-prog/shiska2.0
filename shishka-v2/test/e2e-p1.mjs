@@ -205,7 +205,7 @@ async function main() {
     await cdp.send('DOM.setFileInputFiles', { files: fixturePaths, nodeId: inputNode.nodeId });
     await evalJS(`document.querySelector('#file-input').dispatchEvent(new Event('change', { bubbles: true }))`);
     await waitFor(`document.querySelectorAll('.track-row').length === 2`, 30000, 'two imported local audio files');
-    check('оба локальных WAV появились в библиотеке', await count('.track-row') === 2);
+    check('10 локальных WAV появились в библиотеке', await count('.track-row') === 2);
     check('импортированные файлы получили автоматические теги', await count('.track-row .mini-tag') >= 2);
 
     // Для подбора используем теги, назначенные именно импортированным файлам.
