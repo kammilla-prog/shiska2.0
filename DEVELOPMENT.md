@@ -13,6 +13,8 @@
 | 21.12.2026 | `security: add security self-review, gitignore and development history` | Добавлены самопроверка безопасности, исключения локальных секретов и журнал разработки. |
 | 21.12.2026 | `docs: record exact audit scope and follow-on commit history` | Уточнены границы проверки истории Git и список фактически сделанных изменений. |
 | 21.12.2026 | `test: include local audio-file import in the P1 browser scenario` | E2E-сценарий расширен проверкой импорта временного WAV-файла через настоящий файловый input.
+| 21.12.2026 | `docs: describe real-file import coverage in README and verification` | Обновлены README и отчёт тестирования: описан новый шаг импорта файла в E2E. |
+| 21.12.2026 | `ci: run P1 tests in Chrome on GitHub Actions` | Добавлен workflow, который устанавливает Chrome и запускает полный набор `npm test` при push и pull request. |
 
 ## Что важно про историю
 
