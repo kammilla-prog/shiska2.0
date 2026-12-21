@@ -28,7 +28,7 @@ cd shishka-v2 && npm test
 cd shishka-v2 && npm run test:e2e
 ```
 
-Последний успешный запуск GitHub Actions: [№50848246959](https://github.com/kammilla-prog/shiska2.0/actions/runs/50848246959). Результат: **42 ok, 0 failed**.
+Последний успешный запуск GitHub Actions: [№50879723293](https://github.com/kammilla-prog/shiska2.0/actions/runs/50879723293). Результат: **42 ok, 0 failed**.
 
 E2E проверяет один непрерывный путь на импортированной локальной библиотеке:
 1. Открытие приложения.
@@ -51,7 +51,7 @@ E2E проверяет один непрерывный путь на импор�
 
 Workflow GitHub Actions выполняет checkout полной истории (`fetch-depth: 0`) и запускает Gitleaks с `git --log-opts=--all`.
 
-Последний успешный запуск: [№50848246959](https://github.com/kammilla-prog/shiska2.0/actions/runs/50848246959). Gitleaks 8.30.1 сообщил: **25 commits scanned**, около **607 338 bytes scanned**, **no leaks found**.
+Последний успешный запуск: [№50879723293](https://github.com/kammilla-prog/shiska2.0/actions/runs/50879723293). Gitleaks 8.30.1 сообщил: **30 commits scanned**, около **611 876 bytes scanned**, **no leaks found**.
 
 ## 4. Что не проверяется автоматически
 
