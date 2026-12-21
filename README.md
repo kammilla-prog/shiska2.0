@@ -59,4 +59,10 @@ E2E создаёт 10 временных WAV-файлов, импортируе�
 
 ## Публикация
 
-В корне репозитория находится `netlify.toml` с каталогом публикации `shishka-v2`. Для Netlify используется статическая публикация содержимого этой папки; команда сборки не нужна.
+Приложение публикуется из папки `shishka-v2` через GitHub Actions workflow `.github/workflows/deploy-pages.yml`; сборка не нужна. Однократно откройте **Settings → Pages** в репозитории и выберите **Source: GitHub Actions**. После этого каждый push в `main` с изменениями в `shishka-v2/` запускает публикацию.
+
+Публичный адрес после успешного первого деплоя: https://kammilla-prog.github.io/shiska2.0/.
+
+## Аналитика
+
+В коде предусмотрены события `demo_library_created`, `files_imported`, `folder_imported`, `mood_selected`, `playlist_created`, `track_played`, `tag_edited` и `theme_changed`. Адаптер не отправляет названия треков, имена файлов или содержимое музыкальной библиотеки. Отправка пока выключена: для включения нужен URL личного счётчика GoatCounter и его однострочный script tag в `shishka-v2/index.html` (см. комментарий в `shishka-v2/js/analytics.js`).
