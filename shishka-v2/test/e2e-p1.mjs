@@ -151,10 +151,19 @@ function connectCDP(wsUrl) {
 }
 
 async function main() {
-  const fixturePaths = [
-    createWavFixture('techno-dance-edm-beat'),
-    createWavFixture('ambient-piano-calm-sleep'),
+  const fixtureNames = [
+    'techno-dance-edm-beat-01',
+    'techno-dance-edm-beat-02',
+    'techno-dance-edm-beat-03',
+    'techno-dance-edm-beat-04',
+    'techno-dance-edm-beat-05',
+    'ambient-piano-calm-sleep-01',
+    'ambient-piano-calm-sleep-02',
+    'ambient-piano-calm-sleep-03',
+    'ambient-piano-calm-sleep-04',
+    'ambient-piano-calm-sleep-05',
   ];
+  const fixturePaths = fixtureNames.map(createWavFixture);
   const app = spawn(process.execPath, ['server.cjs'], {
     cwd: ROOT, env: { ...process.env, PORT }, stdio: 'ignore',
   });
@@ -204,9 +213,9 @@ async function main() {
     if (!inputNode.nodeId) throw new Error('Не найден file input для импорта');
     await cdp.send('DOM.setFileInputFiles', { files: fixturePaths, nodeId: inputNode.nodeId });
     await evalJS(`document.querySelector('#file-input').dispatchEvent(new Event('change', { bubbles: true }))`);
-    await waitFor(`document.querySelectorAll('.track-row').length === 2`, 30000, 'two imported local audio files');
-    check('10 локальных WAV появились в библиотеке', await count('.track-row') === 2);
-    check('импортированные файлы получили автоматические теги', await count('.track-row .mini-tag') >= 2);
+    await waitFor(`document.querySelectorAll('.track-row').length === 10`, 30000, 'two imported local audio files');
+    check('10 локальных WAV появились в библиотеке', await count('.track-row') === 10);
+    check('импортированные файлы получили автоматические теги', await evalJS(`[...document.querySelectorAll('.track-row')].every(row => row.querySelector('.mini-tag'))`));
 
     // Для подбора используем теги, назначенные именно импортированным файлам.
     const importedTracksJson = await evalJS(`JSON.stringify((() => {
@@ -288,23 +297,23 @@ async function main() {
 
     console.log('\n[P1] Библиотека: список, клик для игры, поиск');
     await click('.tab[data-tab="library"]');
-    await waitFor(`document.querySelectorAll('.track-row').length === 2`, 15000, 'library rows');
-    check('в библиотеке 2 импортированные композиции', await count('.track-row') === 2);
+    await waitFor(`document.querySelectorAll('.track-row').length === 10`, 15000, 'library rows');
+    check('в библиотеке 10 импортированных композиций', await count('.track-row') === 10);
     const firstTitle = await text('.track-row .track-title');
     await click('.track-row');
     await sleep(500);
     check('клик по строке играет трек', await text('#mp-title') === firstTitle);
-    await setInput('#lib-search', 'Techno');
+    await setInput('#lib-search', 'techno-dance-edm-beat-01');
     await sleep(300);
     check('поиск фильтрует список', await count('.track-row') === 1);
     await setInput('#lib-search', '');
     await sleep(300);
-    check('очистка поиска возвращает все треки', await count('.track-row') === 2);
+    check('очистка поиска возвращает все 10 треков', await count('.track-row') === 10);
 
     console.log('\n[P1] Фильтр и группировка по тегам');
     await click(`[data-action="filter-tag"][data-id="${currentMood}"]`);
     await sleep(300);
-    check('фильтр по тегу сужает список и показывает счётчик', (await text('.section-head .count')).includes('из 2'));
+    check('фильтр по тегу сужает список и показывает счётчик', (await text('.section-head .count')).includes('из 10'));
     await click('[data-action="filter-tag"][data-id=""]');
     await sleep(300);
     check('«Все композиции» возвращает полный список', await count('.track-row') === 10);
@@ -324,7 +333,7 @@ async function main() {
     await cdp.send('Page.reload', { ignoreCache: true });
     await waitFor(`document.documentElement.dataset.theme === 'dark' && document.querySelector('#view').children.length > 0`, 30000, 'theme restored after reload');
     check('тема сохранилась после перезагрузки', await evalJS(`document.documentElement.dataset.theme`) === 'dark');
-    check('библиотека сохранилась после перезагрузки (2 трека)',
+    check('библиотека сохранилась после перезагрузки (10 треков)',
       await evalJS(`JSON.parse(localStorage.getItem('shishka.v1')).order.length`) === 10);
 
     console.log('\\n[Безопасность] XSS во поле поиска');
