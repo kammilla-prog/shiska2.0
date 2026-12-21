@@ -21,7 +21,7 @@ npm start
 cd shishka-v2 && npm test
 ```
 
-Отдельно: `cd shishka-v2 && npm run test:unit` запускает логические тесты Node.js, `cd shishka-v2 && npm run test:e2e` — ключевой пользовательский сценарий P1 в Chrome/Chromium. GitHub Actions также автоматически запускает `npm test` с установленным Chrome при push и pull request.
+Отдельно: `cd shishka-v2 && npm run test:unit` запускает логические тесты Node.js, `cd shishka-v2 && npm run test:e2e` — ключевой пользовательский сценарий P1 в Chrome/Chromium. GitHub Actions также автоматически запускает `npm test` с установленным Chrome при push и pull request. Отдельная job сканирует доступную историю Git через Gitleaks.
 
 Для E2E нужен установленный Chrome или Chromium. Скрипт ищет стандартные пути Windows, macOS и Linux. Для нестандартного расположения задайте `CHROME_PATH`. Для уже запущенного адреса можно передать `E2E_BASE_URL`; по умолчанию тест запускает локальный сервер и использует `http://localhost:8149/v2/`.
 

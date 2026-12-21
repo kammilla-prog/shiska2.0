@@ -15,6 +15,11 @@
 | 21.12.2026 | `test: include local audio-file import in the P1 browser scenario` | E2E-сценарий расширен проверкой импорта временного WAV-файла через настоящий файловый input.
 | 21.12.2026 | `docs: describe real-file import coverage in README and verification` | Обновлены README и отчёт тестирования: описан новый шаг импорта файла в E2E. |
 | 21.12.2026 | `ci: run P1 tests in Chrome on GitHub Actions` | Добавлен workflow, который устанавливает Chrome и запускает полный набор `npm test` при push и pull request. |
+| 21.12.2026 | `test: run headless Chrome reliably in GitHub CI and expose launch diagnostics` | Исправлен запуск headless Chrome в Linux CI и добавлен вывод диагностики при старте браузера. |
+| 21.12.2026 | `test: stabilize P1 history and theme persistence assertions` | E2E ждёт сохранения истории перед сравнением и проверяет восстановление темы после перезагрузки. |
+| 21.12.2026 | `ci: scan full Git history for secrets and update action runtimes` | Добавлен отдельный job сканирования секретов, первоначально с Gitleaks Action. |
+| 21.12.2026 | `ci: scan all reachable Git history with Gitleaks` | Переведено сканирование истории на команду Gitleaks с `--log-opts=--all`. |
+| 21.12.2026 | `ci: mark Docker-mounted Git workspace safe for full-history scan` | Исправлен доступ контейнера Gitleaks к смонтированному Git-репозиторию. Полный скан завершился: 18 коммитов, утечек не найдено. |
 
 ## Что важно про историю
 
