@@ -27,7 +27,7 @@ cd shishka-v2 && npm test
 
 Для E2E нужен Chrome или Chromium. Скрипт ищет стандартные пути Windows, macOS и Linux; для нестандартного расположения задайте `CHROME_PATH`. GitHub Actions устанавливает Chrome автоматически и запускает `npm test` при push и pull request.
 
-Последняя проверка в GitHub Actions: [117 unit-тестов, 42 E2E-проверки P1 и полный Gitleaks-скан истории — все успешно](https://github.com/kammilla-prog/shiska2.0/actions/runs/50848246959).
+Последняя проверка в GitHub Actions: [117 unit-тестов, 42 E2E-проверки P1 и полный Gitleaks-скан истории — все успешно](https://github.com/kammilla-prog/shiska2.0/actions/runs/50879723293).
 
 ## Что проверяет P1
 
