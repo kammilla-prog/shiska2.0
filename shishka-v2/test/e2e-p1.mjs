@@ -52,20 +52,31 @@ async function launchChrome() {
     '--autoplay-policy=no-user-gesture-required',
     '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank',
   ];
-  if (process.platform === 'linux' && typeof process.getuid === 'function' && process.getuid() === 0) {
+  // Chromium running as root or in CI may not be able to create its own sandbox.
+  if (process.platform === 'linux' &&
+      (process.env.CI === 'true' || (typeof process.getuid === 'function' && process.getuid() === 0))) {
     chromeArgs.unshift('--no-sandbox', '--disable-dev-shm-usage');
   }
-  const child = spawn(exe, chromeArgs, { stdio: ['ignore', 'ignore', 'pipe'] });
+  const child = spawn(exe, chromeArgs, { stdio: ['ignore', 'pipe', 'pipe'] });
 
   const port = await new Promise((resolve, reject) => {
     let buf = '';
-    const timer = setTimeout(() => reject(new Error('Chrome не опубликовал DevTools-порт')), 20000);
-    child.stderr.on('data', (d) => {
+    const timer = setTimeout(() => reject(new Error(`Chrome не опубликовал DevTools-порт. Вывод: ${buf.slice(-2500)}`)), 20000);
+    const onOutput = (d) => {
       buf += d.toString();
       const m = buf.match(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)\//);
       if (m) { clearTimeout(timer); resolve(m[1]); }
+    };
+    child.stdout.on('data', onOutput);
+    child.stderr.on('data', onOutput);
+    child.on('error', (e) => {
+      clearTimeout(timer);
+      reject(new Error(`Не удалось запустить Chrome: ${e.message}`));
     });
-    child.on('exit', () => { clearTimeout(timer); reject(new Error('Chrome завершился раньше запуска')); });
+    child.on('exit', (code, signal) => {
+      clearTimeout(timer);
+      reject(new Error(`Chrome завершился до публикации DevTools-порта (code=${code}, signal=${signal}). Вывод: ${buf.slice(-2500)}`));
+    });
   });
 
   // Ждём page-цель
