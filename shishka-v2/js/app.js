@@ -19,6 +19,7 @@ import { hydrateAudio } from './audiostore.js';
 import { importFiles, pickFolderItems, deleteOriginal, isAudioFile } from './files.js';
 import { PLAYLIST_SORTS, sortPlaylistIds, DEFAULT_PLAYLIST_SORT } from './playlist-sort.js';
 import { filterByTag, groupByTag, uniqueCount } from './library-view.js';
+import { trackEvent } from './analytics.js';
 
 const $ = (sel) => document.querySelector(sel);
 const view = $('#view');
@@ -86,13 +87,13 @@ function bindStatic() {
   fileInput.addEventListener('change', () => {
     const files = [...fileInput.files];
     fileInput.value = '';
-    if (files.length > 0) runImport(files.map(f => ({ file: f })));
+    if (files.length > 0) runImport(files.map(f => ({ file: f })), 'files');
   });
   folderInput.addEventListener('change', () => {
     const files = [...folderInput.files].filter(f => isAudioFile(f.name));
     folderInput.value = '';
     if (files.length === 0) { toast('В выбранной папке не найдено музыкальных файлов.'); return; }
-    runImport(files.map(f => ({ file: f, relativePath: f.webkitRelativePath || f.name })));
+    runImport(files.map(f => ({ file: f, relativePath: f.webkitRelativePath || f.name })), 'folder');
   });
 
   // Мини-плеер → раскрытый плеер (с немедленным обновлением деталей)
@@ -258,8 +259,13 @@ function renderMood() {
 }
 
 function pickTag(kind, id) {
-  if (kind === 'current') store.session.moodCurrent = store.session.moodCurrent === id ? null : id;
-  else store.session.moodDesired = store.session.moodDesired === id ? null : id;
+  if (kind === 'current') {
+    store.session.moodCurrent = store.session.moodCurrent === id ? null : id;
+    if (store.session.moodCurrent) trackEvent('mood_selected');
+  } else {
+    store.session.moodDesired = store.session.moodDesired === id ? null : id;
+    if (store.session.moodDesired) trackEvent('mood_selected');
+  }
   render();
 }
 
@@ -272,6 +278,7 @@ function buildPlaylist() {
     store.allTracks(), cur, store.session.moodDesired, 20,
   );
   store.session.playlistIds = items;
+  if (items.length > 0) trackEvent('playlist_created');
   ui.playlistSort = DEFAULT_PLAYLIST_SORT; // по умолчанию — соответствие настроению
   ui.screen = 'playlist';
   render();
@@ -499,6 +506,7 @@ function saveTagEdit() {
   const id = ui.detailTrackId;
   if (!id || !ui.tagDraft) return;
   store.setUserTags(id, [...ui.tagDraft]); // история, рейтинг, удержание не трогаются
+  trackEvent('tag_edited');
   ui.editingTags = false;
   ui.tagDraft = null;
   toast('Теги сохранены. Рейтинг и история не изменились.');
@@ -516,6 +524,7 @@ function resetTagEdit() {
   const id = ui.detailTrackId;
   if (!id) return;
   store.setUserTags(id, null); // снимаем ручное переопределение
+  trackEvent('tag_edited');
   ui.editingTags = false;
   ui.tagDraft = null;
   toast('Возвращены автоматические теги. Рейтинг и история сохранены.');
@@ -575,7 +584,7 @@ async function pickFolder() {
       const picked = await pickFolderItems();
       if (!picked) return;
       if (picked.items.length === 0) { toast('В папке не найдено музыкальных файлов.'); return; }
-      await runImport(picked.items);
+      await runImport(picked.items, 'folder');
     } catch (e) {
       if (e && e.name === 'AbortError') return; // пользователь отменил выбор
       toast('Не удалось открыть папку: ' + ((e && e.message) || e));
@@ -587,7 +596,7 @@ async function pickFolder() {
   }
 }
 
-async function runImport(items) {
+async function runImport(items, source = 'files') {
   ui.cancelImport = false;
   showOverlay('Добавление музыки…', '', 0, true);
   const { added, failed, rebound } = await importFiles(items, {
@@ -595,6 +604,9 @@ async function runImport(items) {
     isCancelled: () => ui.cancelImport,
   });
   hideOverlay();
+  if (added.length > 0 || rebound > 0) {
+    trackEvent(source === 'folder' ? 'folder_imported' : 'files_imported');
+  }
   ui.screen = 'library';
   render();
 
@@ -617,6 +629,7 @@ async function makeDemo() {
   });
   store.removeDemoTracks();
   store.addTracks(tracks);
+  trackEvent('demo_library_created');
   store.session.playlistIds = [];
   store.session.moodCurrent = null;
   store.session.moodDesired = null;
@@ -666,6 +679,7 @@ function onViewClick(e) {
       renderLibrary();
       break;
     case 'pick-theme':
+      if (store.state.ui.theme !== id) trackEvent('theme_changed');
       store.setTheme(id);
       applyTheme(id);
       renderSettings();
