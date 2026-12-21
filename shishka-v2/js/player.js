@@ -17,6 +17,7 @@
 // чтобы чистые функции (prevDecision, endedAction) можно было тестировать headless.
 
 import { store } from './store.js';
+import { trackEvent } from './analytics.js';
 
 const AudioCtor = typeof Audio !== 'undefined'
   ? Audio
@@ -101,13 +102,13 @@ function loadAndPlay(id) {
   lastPos = null;
   audio.src = url;
   audio.play()
-    .then(() => { store.recordPlayStart(id); emit({ type: 'state' }); })
+    .then(() => { store.recordPlayStart(id); trackEvent('track_played'); emit({ type: 'state' }); })
     .catch(() => emit({ type: 'error', id }));
 }
 
 export function togglePlay() {
   if (!currentId) return;
-  if (audio.paused) audio.play().catch(() => {});
+  if (audio.paused) audio.play().then(() => trackEvent('track_played')).catch(() => {});
   else audio.pause();
   emit({ type: 'state' });
 }
