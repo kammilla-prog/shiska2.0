@@ -82,6 +82,35 @@ async function launchChrome() {
   return { child, pageWs, profile };
 }
 
+// Создаём короткий PCM WAV, чтобы E2E проверял реальный импорт через file input.
+function createWavFixture() {
+  const filePath = path.join(os.tmpdir(), `shishka-p1-fixture-${process.pid}.wav`);
+  const sampleRate = 22050;
+  const seconds = 1.5;
+  const samples = Math.floor(sampleRate * seconds);
+  const dataBytes = samples * 2;
+  const buffer = Buffer.alloc(44 + dataBytes);
+  buffer.write('RIFF', 0);
+  buffer.writeUInt32LE(36 + dataBytes, 4);
+  buffer.write('WAVE', 8);
+  buffer.write('fmt ', 12);
+  buffer.writeUInt32LE(16, 16);
+  buffer.writeUInt16LE(1, 20);
+  buffer.writeUInt16LE(1, 22);
+  buffer.writeUInt32LE(sampleRate, 24);
+  buffer.writeUInt32LE(sampleRate * 2, 28);
+  buffer.writeUInt16LE(2, 32);
+  buffer.writeUInt16LE(16, 34);
+  buffer.write('data', 36);
+  buffer.writeUInt32LE(dataBytes, 40);
+  for (let i = 0; i < samples; i++) {
+    const value = Math.sin(2 * Math.PI * 440 * i / sampleRate) * 5000;
+    buffer.writeInt16LE(Math.round(value), 44 + i * 2);
+  }
+  fs.writeFileSync(filePath, buffer);
+  return filePath;
+}
+
 // ── Минимальный CDP-клиент ───────────────────────────────────────────────
 function connectCDP(wsUrl) {
   const ws = new WebSocket(wsUrl);
@@ -111,6 +140,7 @@ function connectCDP(wsUrl) {
 }
 
 async function main() {
+  const fixturePath = createWavFixture();
   const app = spawn(process.execPath, ['server.cjs'], {
     cwd: ROOT, env: { ...process.env, PORT }, stdio: 'ignore',
   });
@@ -152,6 +182,24 @@ async function main() {
     await cdp.send('Page.navigate', { url: BASE });
     await waitFor(`document.querySelector('.hero h2') && document.querySelector('.hero h2').textContent.includes('Музыка под настроение')`, 30000, 'welcome');
     check('приветственный экран виден', await evalJS(`!!document.querySelector('.hero h2')`));
+
+    console.log('\\n[P1] Импорт локального аудиофайла');
+    await cdp.send('DOM.enable');
+    const doc = await cdp.send('DOM.getDocument', { depth: -1 });
+    const inputNode = await cdp.send('DOM.querySelector', { nodeId: doc.root.nodeId, selector: '#file-input' });
+    if (!inputNode.nodeId) throw new Error('Не найден file input для импорта');
+    await cdp.send('DOM.setFileInputFiles', { files: [fixturePath], nodeId: inputNode.nodeId });
+    await evalJS(`document.querySelector('#file-input').dispatchEvent(new Event('change', { bubbles: true }))`);
+    await waitFor(`document.querySelectorAll('.track-row').length === 1`, 30000, 'imported local audio');
+    check('локальный WAV появился в библиотеке', (await text('.track-row .track-title')).includes('shishka-p1-fixture'));
+    check('импортированной композиции назначен автотег', await count('.track-row .mini-tag') >= 1);
+
+    // Убираем данные временного импорта перед отдельным детерминированным тестом подборки.
+    await evalJS(`localStorage.removeItem('shishka.v1'); localStorage.removeItem('shishka.v2'); true`);
+    await cdp.send('Page.reload', { ignoreCache: true });
+    await waitFor(`document.querySelector('.hero h2') && document.querySelector('.hero h2').textContent.includes('Музыка под настроение')`, 30000, 'welcome after fixture cleanup');
+    check('временная библиотека очищена перед тестом подборки', true);
+
     check('кнопка демо нажата', await clickText('Демо-библиотека') === 'OK');
     await waitFor(`document.body.textContent.includes('Какое настроение у тебя сейчас?')`, 90000, 'mood screen');
     check('демо-библиотека создана, экран настроения открыт', true);
@@ -278,6 +326,7 @@ async function main() {
       try { fs.rmSync(chrome.profile, { recursive: true, force: true }); } catch { /* — */ }
     }
     app.kill();
+    try { fs.rmSync(fixturePath, { force: true }); } catch { /* временный WAV */ }
   }
 
   console.log(`\nИтог e2e P1: ${passed} ok, ${failed} failed`);
