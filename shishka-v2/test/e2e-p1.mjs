@@ -248,6 +248,11 @@ async function main() {
     check('детали: теги отображаются', await count('#pl-tags .mini-tag') >= 1);
 
     console.log('\n[P1] Редактирование тегов без потери истории');
+    // Дождаться записи запуска и остановить воспроизведение,
+    // чтобы удержание не изменялось во время проверки ручных тегов.
+    await waitFor(`document.querySelector('#pl-stats')?.textContent.includes('Запусков: 1')`, 10000, 'play count recorded');
+    await click('#pl-play'); // пауза фиксирует историю на время проверки
+    await sleep(200);
     const statsBefore = await text('#pl-stats');
     await click('#pl-edit-tags');
     check('режим редактирования открыт', await visible('#pl-edit-panel'));
@@ -299,14 +304,15 @@ async function main() {
     await click('.theme-card[data-id="dark"]');
     await sleep(300);
     check('тема Тёмная применена', await evalJS(`document.documentElement.dataset.theme`) === 'dark');
+    check('тема записана в локальные настройки', await evalJS(`JSON.parse(localStorage.getItem('shishka.v2')).theme`) === 'dark');
     await cdp.send('Page.reload', { ignoreCache: true });
-    await waitFor(`!!document.querySelector('#settings-btn')`, 30000, 'reload');
+    await waitFor(`document.documentElement.dataset.theme === 'dark' && document.querySelector('#view').children.length > 0`, 30000, 'theme restored after reload');
     check('тема сохранилась после перезагрузки', await evalJS(`document.documentElement.dataset.theme`) === 'dark');
     check('библиотека сохранилась после перезагрузки (10 треков)',
       await evalJS(`JSON.parse(localStorage.getItem('shishka.v1')).order.length`) === 10);
 
-    console.log('\n[Безопасность] XSS во поле поиска');
-    await click('.tab[data-tab="library"]');
+    console.log('\\n[Безопасность] XSS во поле поиска');
+    check('переход в библиотеку после перезагрузки', await click('.tab[data-tab="library"]') === 'OK');
     await waitFor(`!!document.querySelector('#lib-search')`, 10000, 'search');
     await setInput('#lib-search', '<script>alert(1)</script>');
     await sleep(400);
