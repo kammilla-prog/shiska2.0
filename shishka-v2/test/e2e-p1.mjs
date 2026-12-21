@@ -222,6 +222,8 @@ async function main() {
     if (!currentMood) throw new Error('У импортированной композиции нет автотега для P1');
     check('автотег импортированной музыки доступен для выбора', true);
 
+    // После импорта пользователь сам переходит из библиотеки в раздел подбора.
+    check('переход из библиотеки к подбору', await click('.tab[data-tab="mood"]') === 'OK');
     await waitFor(`document.body.textContent.includes('Какое настроение у тебя сейчас?')`, 15000, 'mood screen after import');
     console.log('\\n[P1] Выбор настроения и подборка');
     check('текущее настроение выбрано по автотегу импортированной композиции',
