@@ -213,7 +213,7 @@ async function main() {
     if (!inputNode.nodeId) throw new Error('Не найден file input для импорта');
     await cdp.send('DOM.setFileInputFiles', { files: fixturePaths, nodeId: inputNode.nodeId });
     await evalJS(`document.querySelector('#file-input').dispatchEvent(new Event('change', { bubbles: true }))`);
-    await waitFor(`document.querySelectorAll('.track-row').length === 10`, 30000, 'two imported local audio files');
+    await waitFor(`document.querySelectorAll('.track-row').length === 10`, 30000, 'ten imported local audio files');
     check('10 локальных WAV появились в библиотеке', await count('.track-row') === 10);
     check('импортированные файлы получили автоматические теги', await evalJS(`[...document.querySelectorAll('.track-row')].every(row => row.querySelector('.mini-tag'))`));
 
